@@ -1,104 +1,410 @@
-@extends('adminlte::page')
+
+@extends('layouts.app')
 
 @section('title', 'AI Chat')
 
 @section('content_header')
-    <h1>AI Chat</h1>
+    <div class="container-fluid">
+        <h1 class="m-0">AI Chat</h1>
+        <p class="text-muted mb-0">Percakapan dengan asisten AI lokal.</p>
+    </div>
 @endsection
 
 @section('content')
-<div class="row">
-    {{-- Daftar Chat Sessions --}}
-    <div class="col-md-4 col-lg-3">
-        <div class="card card-primary card-outline">
-            <div class="card-header">
-                <h3 class="card-title">Chat Sessions</h3>
-            </div>
+<style>
+    .chat-layout {
+        min-height: 72vh;
+    }
 
-            <div class="card-body">
-                <button
-                    type="button"
-                    class="btn btn-primary w-100"
-                    id="new-session-btn">
-                    + Chat Baru
-                </button>
+    .session-card,
+    .conversation-card {
+        border-radius: 10px;
+        overflow: hidden;
+        height: 100%;
+    }
 
-                <ul id="session-list" class="list-unstyled mt-3">
+    .session-card {
+        min-height: 72vh;
+    }
 
-                    @forelse ($sessions as $session)
-                        <li
-                            class="chat-session mb-3 {{ isset($activeSession) && $activeSession->id == $session->id ? 'active' : '' }}"
-                            data-id="{{ $session->id }}"
-                            data-model="{{ $session->model }}">
+    .session-list {
+        max-height: 58vh;
+        overflow-y: auto;
+        padding: 0;
+        margin: 0;
+    }
 
-                            <a
-                                href="{{ route('chat.index', ['session' => $session->id]) }}"
-                                class="d-block">
-                                {{ $session->title ?: 'New Chat' }}
-                            </a>
+    .chat-session {
+        list-style: none;
+        margin-bottom: 8px;
+    }
 
-                            <small class="text-muted">
-                                {{ $session->created_at?->format('d M Y H:i') }}
-                            </small>
-                        </li>
-                    @empty
-                        <li id="empty-session-label" class="text-muted">
-                            Belum ada sesi chat.
-                        </li>
-                    @endforelse
+    .chat-session a {
+        display: block;
+        padding: 11px 12px;
+        border-radius: 7px;
+        color: inherit;
+        text-decoration: none;
+        transition: background .2s;
+    }
 
-                </ul>
-            </div>
-        </div>
-    </div>
+    .chat-session a:hover {
+        background: rgba(128, 128, 128, .12);
+    }
 
-    {{-- Area Chat --}}
-    <div class="col-md-8 col-lg-9">
-        <div class="card card-primary card-outline">
+    .chat-session.active a {
+        background: rgba(0, 123, 255, .15);
+        border-left: 3px solid #007bff;
+    }
 
-            <div class="card-header">
-                <h3 class="card-title" id="session-title">
-                    {{ $activeSession->title ?? 'New Chat' }}
-                </h3>
+    .session-name {
+        display: block;
+        font-weight: 600;
+        overflow-wrap: anywhere;
+    }
 
-                <select id="model-select" class="form-control mt-2">
-                    @foreach ($models as $model)
-                        <option
-                            value="{{ $model }}"
-                            {{ isset($activeSession) && $activeSession->model === $model ? 'selected' : '' }}>
-                            {{ $model }}
-                        </option>
-                    @endforeach
-                </select>
-            </div>
+    .session-date {
+        display: block;
+        font-size: 12px;
+        margin-top: 4px;
+        color: #999;
+    }
 
-            <div
-                id="chat-messages"
-                class="card-body"
-                style="max-height: 400px; overflow-y: auto; white-space: pre-wrap;">
-            </div>
+    .conversation-card {
+        min-height: 72vh;
+        display: flex;
+        flex-direction: column;
+    }
 
-            <div class="card-footer">
-                <form id="message-form">
-                    @csrf
+    .conversation-header {
+        padding: 18px;
+    }
 
-                    <textarea
-                        id="message-input"
-                        class="form-control"
-                        placeholder="Type a message..."
-                        rows="3"
-                        required></textarea>
+    .conversation-settings {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 15px;
+        margin-top: 16px;
+    }
 
+    .setting-label {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        margin-bottom: 6px;
+    }
+
+    .conversation-messages {
+        flex: 1;
+        min-height: 350px;
+        max-height: 55vh;
+        overflow-y: auto;
+        padding: 22px;
+        background: rgba(128, 128, 128, .035);
+    }
+
+    .message-row {
+        display: flex;
+        margin-bottom: 20px;
+        align-items: flex-start;
+        gap: 10px;
+    }
+
+    .message-row.user {
+        justify-content: flex-end;
+    }
+
+    .message-avatar {
+        width: 34px;
+        height: 34px;
+        min-width: 34px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(128, 128, 128, .18);
+        font-size: 15px;
+    }
+
+    .message-row.user .message-avatar {
+        order: 2;
+        background: #007bff;
+        color: white;
+    }
+
+    .message-content {
+        max-width: 82%;
+    }
+
+    .message-name {
+        font-size: 12px;
+        font-weight: 600;
+        margin-bottom: 5px;
+        color: #999;
+    }
+
+    .message-bubble {
+        padding: 11px 15px;
+        border-radius: 12px;
+        line-height: 1.65;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        background: rgba(128, 128, 128, .13);
+    }
+
+    .message-row.user .message-bubble {
+        background: #007bff;
+        color: white;
+        border-bottom-right-radius: 3px;
+    }
+
+    .message-row.assistant .message-bubble {
+        border-bottom-left-radius: 3px;
+    }
+
+    .conversation-empty {
+        height: 100%;
+        min-height: 300px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+        color: #999;
+    }
+
+    .conversation-empty i {
+        font-size: 42px;
+        margin-bottom: 12px;
+    }
+
+    .conversation-footer {
+        padding: 16px 18px;
+    }
+
+    .message-input {
+        resize: vertical;
+        min-height: 55px;
+        max-height: 160px;
+        border-radius: 8px;
+    }
+
+    .send-button {
+        min-width: 95px;
+    }
+
+    .send-button:disabled {
+        cursor: not-allowed;
+    }
+
+    @media (max-width: 767.98px) {
+        .chat-layout {
+            min-height: auto;
+        }
+
+        .session-card {
+            min-height: auto;
+        }
+
+        .session-list {
+            max-height: 220px;
+        }
+
+        .conversation-card {
+            min-height: 65vh;
+        }
+
+        .conversation-settings {
+            grid-template-columns: 1fr;
+            gap: 10px;
+        }
+
+        .conversation-messages {
+            min-height: 300px;
+            max-height: 50vh;
+            padding: 15px;
+        }
+
+        .message-content {
+            max-width: 90%;
+        }
+    }
+</style>
+
+<div class="container-fluid">
+    <div class="row chat-layout">
+
+        {{-- SIDEBAR DAFTAR SESI --}}
+        <div class="col-lg-3 col-md-4 mb-3">
+            <div class="card card-outline card-primary session-card">
+
+                <div class="card-header">
+                    <h3 class="card-title font-weight-bold">
+                        <i class="bi bi-clock-history mr-1"></i>
+                        Riwayat Chat
+                    </h3>
+                </div>
+
+                <div class="card-body">
                     <button
-                        type="submit"
-                        class="btn btn-primary mt-2"
-                        id="send-btn">
-                        Send
+                        type="button"
+                        class="btn btn-primary btn-block"
+                        id="new-session-btn">
+                        <i class="bi bi-plus-lg mr-1"></i>
+                        Chat Baru
                     </button>
-                </form>
-            </div>
 
+                    <hr>
+
+                    <ul id="session-list" class="session-list">
+                        @forelse ($sessions as $session)
+                            <li
+                                class="chat-session {{ isset($activeSession) && $activeSession->id == $session->id ? 'active' : '' }}"
+                                data-id="{{ $session->id }}"
+                                data-model="{{ $session->model }}"
+                                data-persona="{{ $session->ai_persona_id }}">
+
+                                <a href="{{ route('chat.index', ['session' => $session->id]) }}">
+                                    <span class="session-name">
+                                        <i class="bi bi-chat-left-text mr-1"></i>
+                                        {{ $session->title ?: 'New Chat' }}
+                                    </span>
+
+                                    <span class="session-date">
+                                        {{ $session->created_at?->format('d M Y, H:i') }}
+                                    </span>
+                                </a>
+                            </li>
+                        @empty
+                            <li id="empty-session-label" class="text-muted text-center py-3">
+                                <i class="bi bi-chat-square-text d-block mb-2"
+                                   style="font-size: 28px;"></i>
+                                Belum ada percakapan.
+                            </li>
+                        @endforelse
+                    </ul>
+                </div>
+            </div>
         </div>
+
+        {{-- AREA PERCAKAPAN --}}
+        <div class="col-lg-9 col-md-8 mb-3">
+            <div class="card card-outline card-primary conversation-card">
+
+                {{-- HEADER DAN PENGATURAN --}}
+                <div class="card-header conversation-header">
+                    <div class="d-flex align-items-center">
+                        <div>
+                            <h3 class="card-title font-weight-bold" id="session-title">
+                                {{ $activeSession->title ?? 'Percakapan Baru' }}
+                            </h3>
+                            <div class="text-muted small mt-1">
+                                Pilih persona dan model AI untuk percakapan.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="conversation-settings">
+
+                        {{-- PILIH PERSONA --}}
+                        <div>
+                            <label for="persona-select" class="setting-label">
+                                <i class="bi bi-person-badge mr-1"></i>
+                                AI Persona
+                            </label>
+
+                            <select id="persona-select" class="form-control">
+                                <option value="">Default Assistant</option>
+
+                                @foreach ($personas as $persona)
+                                    <option
+                                        value="{{ $persona->id }}"
+                                        data-description="{{ $persona->description }}"
+                                        {{ isset($activeSession) && $activeSession->ai_persona_id == $persona->id ? 'selected' : '' }}>
+                                        {{ $persona->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+
+                            <small id="persona-description" class="form-text text-muted">
+                                Pilih persona untuk menentukan karakter AI.
+                            </small>
+                        </div>
+
+                        {{-- PILIH MODEL --}}
+                        <div>
+                            <label for="model-select" class="setting-label">
+                                <i class="bi bi-cpu mr-1"></i>
+                                Model AI
+                            </label>
+
+                            <select id="model-select" class="form-control">
+                                @foreach ($models as $model)
+                                    <option
+                                        value="{{ $model }}"
+                                        {{ isset($activeSession) && $activeSession->model === $model ? 'selected' : '' }}>
+                                        {{ $model }}
+                                    </option>
+                                @endforeach
+                            </select>
+
+                            <small class="form-text text-muted">
+                                Model Ollama yang digunakan.
+                            </small>
+                        </div>
+
+                    </div>
+                </div>
+
+                {{-- PESAN --}}
+                <div id="chat-messages" class="conversation-messages">
+
+                    @if (!isset($activeSession))
+                        <div class="conversation-empty" id="empty-chat-placeholder">
+                            <i class="bi bi-chat-square-dots"></i>
+                            <h5>Mulai Percakapan</h5>
+                            <p class="mb-0">
+                                Buat chat baru, pilih persona, lalu kirim pesan.
+                            </p>
+                        </div>
+                    @endif
+
+                </div>
+
+                {{-- INPUT PESAN --}}
+                <div class="card-footer conversation-footer">
+                    <form id="message-form">
+                        @csrf
+
+                        <div class="form-group mb-2">
+                            <textarea
+                                id="message-input"
+                                class="form-control message-input"
+                                placeholder="Tulis pesan di sini..."
+                                rows="2"
+                                required></textarea>
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center">
+                            <small class="text-muted">
+                                <i class="bi bi-info-circle mr-1"></i>
+                                Tekan tombol Kirim untuk mengirim pesan.
+                            </small>
+
+                            <button
+                                type="submit"
+                                class="btn btn-primary send-button"
+                                id="send-btn">
+                                <i class="bi bi-send mr-1"></i>
+                                Kirim
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+            </div>
+        </div>
+
     </div>
 </div>
 @endsection
@@ -108,7 +414,6 @@
 <script>
 document.addEventListener('DOMContentLoaded', function () {
 
-    // Elemen HTML
     const csrfToken =
         document.querySelector('meta[name="csrf-token"]')?.content ||
         document.querySelector('#message-form input[name="_token"]')?.value ||
@@ -119,6 +424,8 @@ document.addEventListener('DOMContentLoaded', function () {
     const sessionList = document.getElementById('session-list');
     const sessionTitle = document.getElementById('session-title');
     const modelSelect = document.getElementById('model-select');
+    const personaSelect = document.getElementById('persona-select');
+    const personaDescription = document.getElementById('persona-description');
     const chatMessages = document.getElementById('chat-messages');
     const messageForm = document.getElementById('message-form');
     const messageInput = document.getElementById('message-input');
@@ -128,19 +435,14 @@ document.addEventListener('DOMContentLoaded', function () {
     let activeSessionId = @json($activeSession->id ?? null);
 
 
-    // Request ke Laravel
+    // REQUEST KE LARAVEL
     async function request(url, options = {}) {
 
         const response = await fetch(url, {
             ...options,
-
             headers: {
                 'Accept': 'application/json',
-
-                ...(csrfToken
-                    ? { 'X-CSRF-TOKEN': csrfToken }
-                    : {}),
-
+                ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
                 ...(options.headers || {})
             }
         });
@@ -171,64 +473,136 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
 
-    // Menampilkan pesan
+    // DESKRIPSI PERSONA
+    function updatePersonaDescription() {
+
+        const selectedOption = personaSelect.selectedOptions[0];
+
+        const description = selectedOption?.dataset.description;
+
+        personaDescription.textContent = description ||
+            'Tidak ada deskripsi persona.';
+    }
+
+    personaSelect.addEventListener('change', updatePersonaDescription);
+
+
+    // TAMPILAN KOSONG
+    function showEmptyChat() {
+
+        chatMessages.innerHTML = `
+            <div class="conversation-empty" id="empty-chat-placeholder">
+                <i class="bi bi-chat-square-dots"></i>
+                <h5>Mulai Percakapan</h5>
+                <p class="mb-0">
+                    Kirim pesan untuk memulai percakapan dengan AI.
+                </p>
+            </div>
+        `;
+    }
+
+
+    // MENAMPILKAN PESAN
     function renderMessage(message) {
+
+        const placeholder = document.getElementById('empty-chat-placeholder');
+
+        if (placeholder) {
+            placeholder.remove();
+        }
+
+        const isUser = message.role === 'user';
+
+        // Mengambil isi jawaban dari JSON untuk pesan Assistant.
+        let displayContent = message.content ?? '';
+
+        if (!isUser) {
+            try {
+                const parsedContent = JSON.parse(displayContent);
+
+                if (
+                    parsedContent &&
+                    typeof parsedContent === 'object' &&
+                    typeof parsedContent.jawaban === 'string'
+                ) {
+                    displayContent = parsedContent.jawaban;
+                }
+
+            } catch (error) {
+                // Jika bukan JSON, tampilkan isi pesan seperti biasa.
+                console.warn('Pesan Assistant bukan JSON:', error);
+            }
+        }
 
         const messageElement = document.createElement('div');
 
-        messageElement.className = 'user-box mb-3';
+        messageElement.className = `message-row ${isUser ? 'user' : 'assistant'}`;
 
-        const heading = document.createElement('h5');
+        const avatar = document.createElement('div');
 
-        heading.textContent =
-            message.role === 'user' ? 'You' : 'Assistant';
+        avatar.className = 'message-avatar';
+        avatar.innerHTML = isUser
+            ? '<i class="bi bi-person"></i>'
+            : '<i class="bi bi-robot"></i>';
 
-        const content = document.createElement('p');
+        const contentWrapper = document.createElement('div');
 
-        content.textContent = message.content ?? '';
+        contentWrapper.className = 'message-content';
 
-        messageElement.appendChild(heading);
-        messageElement.appendChild(content);
+        const heading = document.createElement('div');
+
+        heading.className = 'message-name';
+        heading.textContent = isUser ? 'Anda' : 'Assistant';
+
+        const bubble = document.createElement('div');
+
+        bubble.className = 'message-bubble';
+        bubble.textContent = displayContent;
+
+        contentWrapper.appendChild(heading);
+        contentWrapper.appendChild(bubble);
+
+        messageElement.appendChild(avatar);
+        messageElement.appendChild(contentWrapper);
 
         chatMessages.appendChild(messageElement);
     }
 
 
-    // Membuat elemen sesi baru
+    // MEMBUAT ELEMEN SESI
     function createSessionElement(session) {
 
         const item = document.createElement('li');
 
-        item.className = 'chat-session mb-3';
+        item.className = 'chat-session';
 
         item.dataset.id = session.id;
         item.dataset.model = session.model || '';
+        item.dataset.persona = session.ai_persona_id || '';
 
         const link = document.createElement('a');
 
-        link.href =
-            `${chatBaseUrl}?session=${encodeURIComponent(session.id)}`;
+        link.href = `${chatBaseUrl}?session=${encodeURIComponent(session.id)}`;
 
-        link.className = 'd-block';
+        const name = document.createElement('span');
 
-        link.textContent = session.title || 'New Chat';
+        name.className = 'session-name';
+        name.textContent = session.title || 'New Chat';
 
-        const time = document.createElement('small');
+        const date = document.createElement('span');
 
-        time.className = 'text-muted';
+        date.className = 'session-date';
+        date.textContent = new Date().toLocaleString();
 
-        time.textContent = session.created_at
-            ? new Date(session.created_at).toLocaleString()
-            : new Date().toLocaleString();
-
+        link.appendChild(name);
+        link.appendChild(date);
         item.appendChild(link);
-        item.appendChild(time);
 
         return item;
     }
 
 
-    // Memilih sesi aktif
+    // MEMILIH SESI AKTIF
     function setActiveSession(sessionId) {
 
         activeSessionId = sessionId;
@@ -246,15 +620,20 @@ document.addEventListener('DOMContentLoaded', function () {
             document.querySelectorAll('.chat-session')
         ).find(item => String(item.dataset.id) === String(sessionId));
 
-        if (activeItem && activeItem.dataset.model) {
+        if (activeItem) {
 
-            modelSelect.value = activeItem.dataset.model;
+            if (activeItem.dataset.model) {
+                modelSelect.value = activeItem.dataset.model;
+            }
 
+            personaSelect.value = activeItem.dataset.persona || '';
+
+            updatePersonaDescription();
         }
     }
 
 
-    // Mengambil riwayat pesan
+    // MEMUAT RIWAYAT PESAN
     async function fetchMessages(sessionId) {
 
         try {
@@ -267,6 +646,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
             if (!Array.isArray(data.messages)) {
                 throw new Error('Data riwayat chat tidak valid.');
+            }
+
+            if (data.messages.length === 0) {
+                showEmptyChat();
+                return;
             }
 
             data.messages.forEach(message => {
@@ -285,7 +669,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
 
-    // Membuat sesi chat baru
+    // MEMBUAT SESI BARU
     async function createSession() {
 
         newSessionBtn.disabled = true;
@@ -302,29 +686,27 @@ document.addEventListener('DOMContentLoaded', function () {
                     },
 
                     body: JSON.stringify({
-                        model: modelSelect.value
+                        model: modelSelect.value,
+                        ai_persona_id: personaSelect.value || null
                     })
                 }
             );
 
-            // Hapus pesan sesi kosong
             const emptyLabel = document.getElementById('empty-session-label');
 
             if (emptyLabel) {
                 emptyLabel.remove();
             }
 
-            // Tambahkan sesi baru ke daftar
             const item = createSessionElement(data);
 
             sessionList.prepend(item);
 
-            // Aktifkan sesi baru
             setActiveSession(data.id);
 
-            sessionTitle.textContent = data.title || 'New Chat';
+            sessionTitle.textContent = data.title || 'Percakapan Baru';
 
-            chatMessages.innerHTML = '';
+            showEmptyChat();
 
             messageInput.focus();
 
@@ -342,11 +724,11 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
 
-    // Tombol Chat Baru
+    // TOMBOL CHAT BARU
     newSessionBtn.addEventListener('click', createSession);
 
 
-    // Memilih sesi dari daftar
+    // MEMILIH SESI DARI DAFTAR
     sessionList.addEventListener('click', async function (event) {
 
         const item = event.target.closest('.chat-session');
@@ -362,17 +744,18 @@ document.addEventListener('DOMContentLoaded', function () {
         setActiveSession(sessionId);
 
         const link = item.querySelector('a');
+        const name = link?.querySelector('.session-name');
 
-        sessionTitle.textContent = link
-            ? link.textContent
-            : 'New Chat';
+        sessionTitle.textContent = name
+            ? name.textContent
+            : 'Percakapan Baru';
 
         await fetchMessages(sessionId);
 
     });
 
 
-    // Mengirim pesan
+    // MENGIRIM PESAN
     messageForm.addEventListener('submit', async function (event) {
 
         event.preventDefault();
@@ -384,23 +767,21 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         if (!activeSessionId) {
-
             alert('Buat atau pilih sesi chat terlebih dahulu.');
-
             return;
         }
 
         sendBtn.disabled = true;
-
         messageInput.disabled = true;
 
-        // Tampilkan pesan pengguna
         renderMessage({
             role: 'user',
             content: message
         });
 
         messageInput.value = '';
+
+        chatMessages.scrollTop = chatMessages.scrollHeight;
 
         try {
 
@@ -420,13 +801,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             );
 
-            // Tampilkan jawaban AI
+            // Menampilkan jawaban AI tanpa struktur JSON.
             renderMessage({
                 role: 'assistant',
                 content: data.assistant_message
             });
 
-            // Perbarui judul sesi jika berubah
             if (data.session_title) {
 
                 sessionTitle.textContent = data.session_title;
@@ -439,12 +819,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 if (activeItem) {
 
-                    const link = activeItem.querySelector('a');
+                    const name = activeItem.querySelector('.session-name');
 
-                    if (link) {
-                        link.textContent = data.session_title;
+                    if (name) {
+                        name.textContent = data.session_title;
                     }
-
                 }
             }
 
@@ -459,17 +838,17 @@ document.addEventListener('DOMContentLoaded', function () {
         } finally {
 
             sendBtn.disabled = false;
-
             messageInput.disabled = false;
-
             messageInput.focus();
 
         }
     });
 
 
-    // Inisialisasi halaman
+    // INISIALISASI
     async function initializeSessions() {
+
+        updatePersonaDescription();
 
         if (activeSessionId) {
 
@@ -483,20 +862,21 @@ document.addEventListener('DOMContentLoaded', function () {
 
             if (activeItem) {
 
-                const link = activeItem.querySelector('a');
+                const name = activeItem.querySelector('.session-name');
 
-                sessionTitle.textContent = link
-                    ? link.textContent
-                    : 'New Chat';
-
+                sessionTitle.textContent = name
+                    ? name.textContent
+                    : 'Percakapan Baru';
             }
 
             await fetchMessages(activeSessionId);
 
+        } else {
+
+            showEmptyChat();
+
         }
-
     }
-
 
     initializeSessions();
 

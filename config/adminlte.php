@@ -389,6 +389,12 @@ return [
             'icon' => 'bi bi-chat-dots',
             'active' => ['chat', 'chat/*'],
         ],
+        [
+    'text' => 'Persona',
+    'route' => 'persona.index',
+    'icon' => 'bi bi-people',
+    'active' => ['persona', 'persona/*'],
+],
 
         [
             'header' => 'ACCOUNT SETTINGS',
@@ -583,6 +589,8 @@ return [
             ['header' => 'ACCOUNT SETTINGS'],
             ['text' => 'Profile', 'route' => 'profile.edit', 'icon' => 'bi bi-person'],
         ],
+
+        ['text' => 'Persona', 'route' => 'persona.index', 'icon' => 'bi bi-people'],
 
         'NoUiSlider' => [
             'active' => false,

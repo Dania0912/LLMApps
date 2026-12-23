@@ -9,15 +9,15 @@ return [
     |
     | This file is for storing the credentials for third party services such
     | as Mailgun, Postmark, AWS and more. This file provides the de facto
-    | location for this type of information, allowing packages to have
-    | a conventional file to locate the various service credentials.
+    | location for packages to locate their service credentials.
     |
     */
+
     'ollama' => [
-    'base_url' => env('OLLAMA_BASE_URL', 'http://127.0.0.1:11434'),
-    'default_model' => env('OLLAMA_DEFAULT_MODEL', 'llama3.2:3b'),
-    'timeout' => (int) env('OLLAMA_TIMEOUT', 120),
-],
+        'base_url' => env('OLLAMA_BASE_URL', 'http://127.0.0.1:11434'),
+        'default_model' => env('OLLAMA_DEFAULT_MODEL', 'llama3.2:3b'),
+        'timeout' => (int) env('OLLAMA_TIMEOUT', 120),
+    ],
 
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
@@ -39,15 +39,5 @@ return [
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
         ],
     ],
-
-    'services' => [
-    // ... existing code ...
-
-    'ollama' => [
-        'base_url' => env('OLLAMA_BASE_URL', 'http://127.0.0.1:11434'),
-        'default_model' => env('OLLAMA_DEFAULT_MODEL', 'llama3.2:3b'),
-        'timeout' => (int) env('OLLAMA_TIMEOUT', 120),
-    ],
-],
 
 ];
